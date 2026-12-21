@@ -53,6 +53,12 @@ export default async function DashboardPage() {
   return (
     <main className="flex-1 px-4 py-6">
       <div className="mx-auto flex max-w-2xl flex-col gap-6">
+        <Link
+          href="/machines"
+          className="rounded-xl bg-primary px-5 py-4 font-semibold text-primary-foreground"
+        >
+          Machine day · Lifting and daily walk →
+        </Link>
         <div className="flex items-center gap-3">
           <Dumbbell className="size-8" />
           <div>

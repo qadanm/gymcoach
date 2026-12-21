@@ -23,6 +23,7 @@ const DAY_KEYS = [
 export default async function DashboardPage() {
   const t = await getTranslations('dashboard');
   const common = await getTranslations('common');
+  const machineT = await getTranslations('machines');
   const format = await getFormatter();
   const locale = await getLocale();
   const session = await requireSession();
@@ -55,9 +56,9 @@ export default async function DashboardPage() {
       <div className="mx-auto flex max-w-2xl flex-col gap-6">
         <Link
           href="/machines"
-          className="rounded-xl bg-primary px-5 py-4 font-semibold text-primary-foreground"
+          className="flex min-h-[3.5rem] items-center rounded-xl bg-primary px-5 py-4 text-base font-semibold text-primary-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
         >
-          Machine day · Lifting and daily walk →
+          {machineT('dashboardLink')}
         </Link>
         <div className="flex items-center gap-3">
           <Dumbbell className="size-8" />

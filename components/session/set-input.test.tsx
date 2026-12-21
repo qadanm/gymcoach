@@ -19,6 +19,7 @@ const exo: Exercise = {
   usesBodyweight: false,
   equipmentType: 'BARBELL',
   isFavorite: false,
+  machineKey: null,
   createdAt: new Date(),
 };
 
@@ -632,7 +633,12 @@ describe('SetInput effort scale (issue #390)', () => {
       within(chips)
         .getAllByRole('button')
         .map((chip) => chip.getAttribute('aria-label')),
-    ).toEqual(['RIR 0: No reps left', 'RIR 1: 1 rep left', 'RIR 2: 2 reps left', 'RIR 3: 3 reps left']);
+    ).toEqual([
+      'RIR 0: No reps left',
+      'RIR 1: 1 rep left',
+      'RIR 2: 2 reps left',
+      'RIR 3: 3 reps left',
+    ]);
     expect(within(chips).getByRole('button', { name: 'RIR 0: No reps left' })).toHaveTextContent(
       '0',
     );
@@ -765,7 +771,13 @@ describe('SetInput cardio target prefill', () => {
 
     await user.click(screen.getByRole('button', { name: /log the set/i }));
     expect(onSubmit).toHaveBeenCalledWith(
-      expect.objectContaining({ weight: 0, reps: 1, rir: null, durationSec: 1200, distanceM: null }),
+      expect.objectContaining({
+        weight: 0,
+        reps: 1,
+        rir: null,
+        durationSec: 1200,
+        distanceM: null,
+      }),
     );
   });
 

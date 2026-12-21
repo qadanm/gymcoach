@@ -89,6 +89,18 @@ For reverse proxies, HTTPS on a home network, backups, upgrades and choosing a
 model, see [docs/self-hosting.md](docs/self-hosting.md). Common questions are
 answered in [docs/faq.md](docs/faq.md).
 
+To self-host the Machine Day branch from source instead of the prebuilt GHCR
+image, add the local-build override to the same base file:
+
+```bash
+docker compose -f docker-compose.selfhost.yml -f docker-compose.machine.yml \
+  -p gymcoach-machine up -d --build
+```
+
+This builds `gymcoach-machine:local` from this checkout (plus the private HTTPS
+phone setup, data locations and backup/restore steps) as described in
+[docs/machine-day.md](docs/machine-day.md).
+
 If GymCoach is useful to you, **a ⭐ on the repo is the best way to help other
 lifters find it.**
 
@@ -132,6 +144,12 @@ on your own key - all self-hosted.
 
 ### Log and train
 
+- **Machine Day** - a guided eight-machine circuit (two sets each, with
+  alternative variants, per-machine seat/pad/photo settings, previous results
+  and conservative load suggestions), a 90-second rest timer, daily one-mile
+  walk tracking, weight/waist charts, offline drafts and a one-way Apple Health
+  export import. Built for the iPhone at the gym, with no barbell or AI key
+  required; see [docs/machine-day.md](docs/machine-day.md).
 - **Fast set logging** - sets, reps, RIR (or RPE, a per-user setting), warm-ups
   and drop sets, with shorthand quick entry (`100x8@9`) and natural-language
   entry parsed by the AI.

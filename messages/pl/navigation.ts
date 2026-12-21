@@ -10,4 +10,5 @@ export const navigation = {
   programs: 'Programy',
   catalog: 'Katalog',
   settings: 'Ustawienia',
+  machines: 'Maszyny',
 } satisfies MessageShape<typeof english>;

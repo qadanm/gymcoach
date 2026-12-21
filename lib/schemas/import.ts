@@ -154,6 +154,11 @@ const appleHealthBodyMassSchema = z.object({
 export const appleHealthImportInputSchema = z
   .object({
     mode: z.enum(['preview', 'confirm']),
+    // When true, imported Walking workouts that overlap an existing walking
+    // workout (for example a manually logged daily walk) are skipped instead
+    // of counted twice. Opt-in, default false, so other importers are
+    // unchanged.
+    skipWalkOverlaps: z.boolean().optional(),
     workouts: z
       .array(appleHealthWorkoutSchema)
       .max(APPLE_HEALTH_MAX_WORKOUTS_PER_REQUEST)

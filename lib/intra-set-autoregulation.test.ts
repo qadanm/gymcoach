@@ -13,6 +13,7 @@ const squat: Exercise = {
   usesBodyweight: false,
   equipmentType: 'BARBELL',
   isFavorite: false,
+  machineKey: null,
   createdAt: new Date(),
 };
 

@@ -4,6 +4,7 @@ import { coach } from './coach';
 import { dashboard } from './dashboard';
 import { exercises } from './exercises';
 import { history } from './history';
+import { machines } from './machines';
 import { navigation } from './navigation';
 import { programs } from './programs';
 import { progress } from './progress';
@@ -17,6 +18,7 @@ const messages = {
   dashboard,
   exercises,
   history,
+  machines,
   navigation,
   programs,
   progress,

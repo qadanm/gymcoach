@@ -9,6 +9,7 @@ import {
   appleHealthLocalDayStart,
 } from '@/lib/import/apple-health';
 import {
+  IMPORT_DUPLICATE_WINDOW_MS,
   createCardioSession,
   findSessionStartsNear,
   hasStartNear,
@@ -26,11 +27,74 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 type Workout = AppleHealthImportInput['workouts'][number];
 type BodyMass = AppleHealthImportInput['bodyMass'][number];
 
+interface WalkInterval {
+  start: number;
+  end: number;
+}
+
+// Intervals of the user's existing recorded Walking workouts. A walking set's
+// own duration and completion time give its interval (manual daily walks and
+// Apple Health walks both store durationSec and completedAt), falling back to
+// the session window when a row has no duration.
+async function existingWalkIntervals(userId: string, workouts: Workout[]): Promise<WalkInterval[]> {
+  const walking = workouts.filter((w) => w.activityType === 'Walking');
+  if (walking.length === 0) return [];
+  let min = Infinity;
+  let max = -Infinity;
+  for (const workout of walking) {
+    const start = workout.startedAt.getTime();
+    const end = start + workout.durationSec * 1000;
+    if (start < min) min = start;
+    if (end > max) max = end;
+  }
+  const DAY = 24 * 60 * 60 * 1000;
+  const rows = await db.session.findMany({
+    where: {
+      userId,
+      sets: { some: { exercise: { name: 'Walking', category: 'CARDIO' } } },
+      startedAt: {
+        gte: new Date(min - DAY - IMPORT_DUPLICATE_WINDOW_MS),
+        lte: new Date(max + DAY + IMPORT_DUPLICATE_WINDOW_MS),
+      },
+    },
+    select: {
+      startedAt: true,
+      finishedAt: true,
+      sets: {
+        where: { exercise: { name: 'Walking', category: 'CARDIO' } },
+        select: { durationSec: true, completedAt: true },
+      },
+    },
+    take: 500,
+  });
+  const intervals: WalkInterval[] = [];
+  for (const row of rows) {
+    for (const set of row.sets) {
+      const end =
+        set.completedAt?.getTime() ?? row.finishedAt?.getTime() ?? row.startedAt.getTime();
+      if (typeof set.durationSec === 'number' && set.durationSec > 0) {
+        intervals.push({ start: end - set.durationSec * 1000, end });
+      } else {
+        intervals.push({ start: row.startedAt.getTime(), end });
+      }
+    }
+  }
+  return intervals;
+}
+
+function intervalsOverlap(a: WalkInterval, b: WalkInterval): boolean {
+  return (
+    a.start <= b.end + IMPORT_DUPLICATE_WINDOW_MS && a.end >= b.start - IMPORT_DUPLICATE_WINDOW_MS
+  );
+}
+
 // Split a batch into the workouts to import and the ones to leave out because
 // a session of this user already starts within the duplicate window (the same
 // 2 minutes as the FIT/TCX/GPX imports). The window also applies inside the
 // batch: Apple Health often holds one effort twice, once from the watch and
-// once from an app that synced it.
+// once from an app that synced it. `overlaps` are fresh Walking workouts whose
+// time interval overlaps an existing walking workout (a manual daily walk for
+// example), offered for review before they could be counted twice.
 async function planWorkouts(userId: string, workouts: Workout[]) {
   const sorted = [...workouts].sort((a, b) => a.startedAt.getTime() - b.startedAt.getTime());
   const known = (
@@ -50,7 +114,14 @@ async function planWorkouts(userId: string, workouts: Workout[]) {
       fresh.push(workout);
     }
   }
-  return { fresh, duplicates };
+  const intervals = await existingWalkIntervals(userId, fresh);
+  const overlaps = fresh.filter((workout) => {
+    if (workout.activityType !== 'Walking') return false;
+    const start = workout.startedAt.getTime();
+    const interval = { start, end: start + workout.durationSec * 1000 };
+    return intervals.some((existing) => intervalsOverlap(interval, existing));
+  });
+  return { fresh, duplicates, overlaps };
 }
 
 // Split a batch of body weight entries into the ones to add and the ones on a
@@ -174,7 +245,7 @@ export async function POST(req: Request) {
       maxBytes: MAX_BODY_BYTES,
     });
 
-    const { fresh, duplicates } = await planWorkouts(userId, data.workouts);
+    const { fresh, duplicates, overlaps } = await planWorkouts(userId, data.workouts);
     const names = [...new Set(fresh.map((w) => appleHealthExerciseName(w.activityType)))];
 
     if (data.mode === 'preview') {
@@ -209,6 +280,9 @@ export async function POST(req: Request) {
             .sort((a, b) => b.count - a.count || a.exerciseName.localeCompare(b.exerciseName)),
         },
         bodyMass: { importable: bodyMass.fresh.length, duplicates: bodyMass.duplicates },
+        // Additive and only present when there is something to review, so
+        // existing clients and response contracts are unchanged.
+        ...(overlaps.length > 0 ? { walkOverlaps: overlaps.length } : {}),
       });
     }
 
@@ -237,7 +311,13 @@ export async function POST(req: Request) {
 
     let createdSessions = 0;
     let skippedConflicts = 0;
+    let skippedOverlaps = 0;
+    const overlapSet = new Set(overlaps);
     for (const workout of fresh) {
+      if (data.skipWalkOverlaps && overlapSet.has(workout)) {
+        skippedOverlaps += 1;
+        continue;
+      }
       const exerciseId = exerciseIds.get(appleHealthExerciseName(workout.activityType));
       if (!exerciseId) {
         skippedConflicts += 1;
@@ -283,6 +363,7 @@ export async function POST(req: Request) {
       skippedDuplicates: duplicates,
       skippedConflicts,
       bodyMass,
+      ...(skippedOverlaps > 0 ? { skippedOverlaps } : {}),
     });
   } catch (err) {
     return handleApiError(err);

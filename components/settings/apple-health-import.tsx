@@ -43,6 +43,7 @@ interface PreviewTotals {
   byExercise: Array<{ exerciseName: string; count: number }>;
   bodyMassImportable: number;
   bodyMassDuplicates: number;
+  walkOverlaps: number;
 }
 
 interface PreviewResponse {
@@ -53,6 +54,9 @@ interface PreviewResponse {
     byExercise: Array<{ exerciseName: string; count: number }>;
   };
   bodyMass: { importable: number; duplicates: number };
+  // Present only when a fresh Walking workout overlaps an existing walking
+  // workout (manual walk or earlier import).
+  walkOverlaps?: number;
 }
 
 interface ConfirmResponse {
@@ -60,6 +64,7 @@ interface ConfirmResponse {
   createdExercises: number;
   skippedDuplicates: number;
   skippedConflicts: number;
+  skippedOverlaps?: number;
   bodyMass: { created: number; duplicates: number };
 }
 
@@ -102,15 +107,25 @@ const defaultSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(r
 interface Props {
   // Injectable for tests (the rate-limit wait).
   sleep?: (ms: number) => Promise<void>;
+  // Machine Day mode: offer to skip imported walks that overlap manually
+  // logged walks, and notify after a successful import so the tracker
+  // refreshes automatically.
+  reviewWalkOverlaps?: boolean;
+  onImported?: () => void;
 }
 
 // Apple Health import (issue #582). The export (export.zip or export.xml, up
 // to hundreds of MB) is streamed and reduced on this device; only the workout
 // and body weight summaries are posted, in batches, first as a dry run.
-export function AppleHealthImport({ sleep = defaultSleep }: Props) {
+export function AppleHealthImport({
+  sleep = defaultSleep,
+  reviewWalkOverlaps = false,
+  onImported,
+}: Props) {
   const t = useTranslations('settings.imports.appleHealth');
   const shared = useTranslations('settings.imports');
   const common = useTranslations('common');
+  const health = useTranslations('machines.health');
   const intl = useFormatter();
   const exerciseName = useExerciseName();
   const fileRef = useRef<HTMLInputElement>(null);
@@ -119,6 +134,7 @@ export function AppleHealthImport({ sleep = defaultSleep }: Props) {
   const [scan, setScan] = useState<Scan | null>(null);
   const [preview, setPreview] = useState<PreviewTotals | null>(null);
   const [withBodyMass, setWithBodyMass] = useState(true);
+  const [skipOverlaps, setSkipOverlaps] = useState(true);
 
   useEffect(() => {
     alive.current = true;
@@ -140,7 +156,12 @@ export function AppleHealthImport({ sleep = defaultSleep }: Props) {
       const res = await fetch('/api/import/apple-health', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ mode, workouts: batch.workouts, bodyMass: batch.bodyMass }),
+        body: JSON.stringify({
+          mode,
+          workouts: batch.workouts,
+          bodyMass: batch.bodyMass,
+          ...(reviewWalkOverlaps && mode === 'confirm' ? { skipWalkOverlaps: skipOverlaps } : {}),
+        }),
       });
       const json = (await res.json().catch(() => null)) as
         | (T & { error?: string; retryAfterSec?: number })
@@ -213,6 +234,7 @@ export function AppleHealthImport({ sleep = defaultSleep }: Props) {
         byExercise: [],
         bodyMassImportable: 0,
         bodyMassDuplicates: 0,
+        walkOverlaps: 0,
       };
       for (const r of responses) {
         totals.importable += r.workouts.importable;
@@ -220,6 +242,7 @@ export function AppleHealthImport({ sleep = defaultSleep }: Props) {
         totals.conflicts += r.workouts.conflicts;
         totals.bodyMassImportable += r.bodyMass.importable;
         totals.bodyMassDuplicates += r.bodyMass.duplicates;
+        totals.walkOverlaps += r.walkOverlaps ?? 0;
         for (const row of r.workouts.byExercise) {
           counts.set(row.exerciseName, (counts.get(row.exerciseName) ?? 0) + row.count);
         }
@@ -230,6 +253,7 @@ export function AppleHealthImport({ sleep = defaultSleep }: Props) {
       setScan({ ...result, workouts: deduped.workouts, fileDuplicates: deduped.duplicates });
       setPreview(totals);
       setWithBodyMass(true);
+      setSkipOverlaps(true);
       setStatus({ kind: 'idle' });
     } catch (err) {
       if (!alive.current) return;
@@ -262,10 +286,11 @@ export function AppleHealthImport({ sleep = defaultSleep }: Props) {
       for (const r of responses) {
         sessions += r.createdSessions;
         weights += r.bodyMass.created;
-        skipped += r.skippedDuplicates + r.skippedConflicts;
+        skipped += r.skippedDuplicates + r.skippedConflicts + (r.skippedOverlaps ?? 0);
       }
       toast.success(t('done', { sessions, weights, skipped }));
       reset();
+      onImported?.();
     } catch (err) {
       if (!alive.current) return;
       // Batches already imported stay; a second run skips them as duplicates.
@@ -286,7 +311,7 @@ export function AppleHealthImport({ sleep = defaultSleep }: Props) {
           variant="outline"
           onClick={() => fileRef.current?.click()}
           disabled={busy}
-          className="min-h-tap"
+          className="h-auto min-h-tap max-w-full whitespace-normal"
         >
           {busy ? <Loader2 className="size-4 animate-spin" /> : <FileUp className="size-4" />}
           <span className="ml-2">{t('chooseFile')}</span>
@@ -347,14 +372,27 @@ export function AppleHealthImport({ sleep = defaultSleep }: Props) {
               <li>{t('bodyMassDuplicates', { count: preview.bodyMassDuplicates })}</li>
             )}
           </ul>
+          {reviewWalkOverlaps && preview.walkOverlaps > 0 && (
+            <div className="mt-3 space-y-2 rounded-md border border-amber-500/50 p-2">
+              <p className="font-medium text-amber-700 dark:text-amber-400">
+                {health('overlapTitle', { count: preview.walkOverlaps })}
+              </p>
+              <label className="flex items-start gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  className="mt-0.5 size-5"
+                  checked={skipOverlaps}
+                  onChange={(e) => setSkipOverlaps(e.target.checked)}
+                  disabled={busy}
+                />
+                <span>{health('skipOverlaps')}</span>
+              </label>
+            </div>
+          )}
           {preview.bodyMassImportable > 0 && (
             <label className="mt-3 flex items-center justify-between gap-3">
               <span>{t('bodyMass', { count: preview.bodyMassImportable })}</span>
-              <Switch
-                checked={withBodyMass}
-                onCheckedChange={setWithBodyMass}
-                disabled={busy}
-              />
+              <Switch checked={withBodyMass} onCheckedChange={setWithBodyMass} disabled={busy} />
             </label>
           )}
           <div className="mt-3 flex gap-2">
@@ -362,7 +400,7 @@ export function AppleHealthImport({ sleep = defaultSleep }: Props) {
               size="sm"
               onClick={confirm}
               disabled={busy || nothingToImport}
-              className="min-h-tap"
+              className="h-auto min-h-tap whitespace-normal"
             >
               {busy ? <Loader2 className="size-4 animate-spin" /> : null}
               <span className={busy ? 'ml-2' : ''}>{shared('confirm')}</span>

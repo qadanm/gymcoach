@@ -20,6 +20,7 @@ const compoundExo: Exercise = {
   usesBodyweight: false,
   equipmentType: 'BARBELL',
   isFavorite: false,
+  machineKey: null,
   createdAt: new Date(),
 };
 
@@ -34,6 +35,7 @@ const isolationExo: Exercise = {
   usesBodyweight: false,
   equipmentType: 'DUMBBELL',
   isFavorite: false,
+  machineKey: null,
   createdAt: new Date(),
 };
 

@@ -7,6 +7,7 @@ import { cn } from '@/lib/utils';
 
 const LINKS = [
   { href: '/', label: 'home' },
+  { href: '/machines', label: 'machines' },
   { href: '/history', label: 'history' },
   { href: '/progress', label: 'progress' },
   { href: '/coach', label: 'coach' },
@@ -21,7 +22,7 @@ export function NavLinks() {
   const locale = useLocale();
   const t = useTranslations('navigation');
   return (
-    <nav className="flex gap-1 overflow-x-auto border-t border-border px-2 py-1">
+    <nav className="flex flex-wrap gap-1 border-t border-border px-2 py-1">
       {LINKS.map((link) => {
         const active = link.href === '/' ? pathname === '/' : pathname.startsWith(link.href);
         return (

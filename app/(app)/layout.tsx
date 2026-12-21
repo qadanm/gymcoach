@@ -18,12 +18,12 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     <div className="flex min-h-screen flex-col">
       <SyncBootstrap userId={userId} />
       <header className="sticky top-0 z-10 border-b border-border bg-background/95 backdrop-blur">
-        <div className="flex items-center justify-between px-4 py-3">
-          <Link href="/" className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
+          <Link href="/" className="flex shrink-0 items-center gap-2">
             <Dumbbell className="size-5" />
             <span className="text-base font-semibold">GymCoach</span>
           </Link>
-          <div className="flex items-center gap-2">
+          <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
             <OfflineIndicator userId={userId} />
             <UnsentSetsNotice userId={userId} />
             <LanguageSelector />

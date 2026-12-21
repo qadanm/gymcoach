@@ -279,6 +279,7 @@ function exercise(over: Partial<Exercise>): Exercise {
     usesBodyweight: false,
     equipmentType: 'OTHER',
     isFavorite: false,
+    machineKey: null,
     createdAt: new Date('2026-01-01T00:00:00Z'),
     ...over,
   };

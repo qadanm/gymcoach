@@ -33,8 +33,8 @@ export const viewport: Viewport = {
   themeColor: '#000000',
   width: 'device-width',
   initialScale: 1,
-  maximumScale: 1,
-  userScalable: false,
+  // Keep pinch zoom and text enlargement available (WCAG 1.4.4); layouts
+  // must tolerate zoomed / enlarged text without horizontal scrolling.
 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {

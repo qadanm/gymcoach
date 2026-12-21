@@ -214,6 +214,7 @@ describe.each(['en', 'zh-CN'] as const)('static application UI in %s', (locale) 
       notes: null,
       usesBodyweight: false,
       isFavorite: false,
+      machineKey: null,
       createdAt: new Date('2026-06-08'),
     };
     const programExercise: ProgramExercise & { exercise: Exercise } = {

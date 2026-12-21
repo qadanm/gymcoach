@@ -189,6 +189,7 @@ function exercise(id: string, name: string): Exercise {
     usesBodyweight: false,
     equipmentType: 'BARBELL',
     isFavorite: false,
+    machineKey: null,
     createdAt: new Date(),
   };
 }
@@ -988,14 +989,19 @@ describe('SessionRunner freestyle session', () => {
 
     // Cancel goes back without a request.
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-    expect(screen.queryByText('Discard this session? Nothing is logged in it.')).not.toBeInTheDocument();
+    expect(
+      screen.queryByText('Discard this session? Nothing is logged in it.'),
+    ).not.toBeInTheDocument();
     expect(fetchMock).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole('button', { name: 'Discard this empty session' }));
     fireEvent.click(screen.getByRole('button', { name: 'Discard this empty session' }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
     // The server refuses this form when the session holds sets.
-    expect(fetchMock.mock.calls[0]).toEqual(['/api/sessions/s1?discardEmpty=1', { method: 'DELETE' }]);
+    expect(fetchMock.mock.calls[0]).toEqual([
+      '/api/sessions/s1?discardEmpty=1',
+      { method: 'DELETE' },
+    ]);
   });
 
   it('does not offer to discard before the local sets are hydrated', () => {
@@ -1052,7 +1058,9 @@ describe('SessionRunner freestyle session', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Discard this empty session' }));
     fireEvent.click(screen.getByRole('button', { name: 'Discard this empty session' }));
     await waitFor(() => expect(harness.refresh).toHaveBeenCalledOnce());
-    expect(screen.queryByText('Discard this session? Nothing is logged in it.')).not.toBeInTheDocument();
+    expect(
+      screen.queryByText('Discard this session? Nothing is logged in it.'),
+    ).not.toBeInTheDocument();
   });
 
   it('runs the list like a workout and points the menu at the session', async () => {

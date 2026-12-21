@@ -10,4 +10,5 @@ export const navigation = {
   programs: '训练计划',
   catalog: '动作库',
   settings: '设置',
+  machines: '器械',
 } satisfies MessageShape<typeof english>;

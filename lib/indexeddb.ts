@@ -11,6 +11,7 @@
 // dexie-react-hooks (which already does it).
 
 import Dexie, { type Table } from 'dexie';
+import type { MachineDraft } from '@/lib/machines-state';
 
 export type PendingSetStatus = 'pending' | 'syncing' | 'synced' | 'failed';
 
@@ -96,8 +97,67 @@ export interface PendingSet {
   equipmentDroppedNotice?: string | null;
 }
 
+// Machine Day local records (version 2 of the same account-scoped database).
+// The draft and outbox are isolated per user id: another account on the same
+// device never reads, shows or flushes them.
+export interface MachineDraftRecord {
+  // Primary key.
+  userId: string;
+  draft: MachineDraft;
+  // Optimistic concurrency revision, bumped on every accepted write.
+  revision: number;
+  // Transaction lease: one tab edits a draft at a time; a stale tab still
+  // fails its revision check, so two tabs can never silently overwrite.
+  leaseOwner: string | null;
+  leaseUntil: number | null;
+  updatedAt: number;
+}
+
+export type MachineOutboxKind = 'lift' | 'walk' | 'setup';
+export type MachineOutboxStatus = 'queued' | 'syncing' | 'saved' | 'action-required';
+
+export interface MachineOutboxRecord {
+  // Primary key: `${userId}|${opId}` (account + operation UUID).
+  key: string;
+  opId: string;
+  userId: string;
+  kind: MachineOutboxKind;
+  // Immutable request body, serialized once when the operation was created
+  // and reused byte for byte on every retry.
+  body: string;
+  createdAt: number;
+  status: MachineOutboxStatus;
+  attempts: number;
+  lastError: string | null;
+  serverId: string | null;
+  claimedBy: string | null;
+  claimedAt: number | null;
+  nextAttemptAt: number | null;
+  savedAt: number | null;
+}
+
+export interface MachinePhotoRecord {
+  // Primary key: `${userId}|${station}|${variant}|${machineNumber}`.
+  key: string;
+  userId: string;
+  station: string;
+  variant: string;
+  machineNumber: string;
+  // Re-encoded JPEG bytes (never base64 in localStorage, never uploaded).
+  // Stored as ArrayBuffer + MIME type instead of Blob: some WebKit builds
+  // cannot persist Blob values in IndexedDB, while ArrayBuffer works in every
+  // engine. `blob` is only read from older records written before this shape.
+  bytes?: ArrayBuffer;
+  mimeType?: string;
+  blob?: Blob;
+  updatedAt: number;
+}
+
 class GymCoachDB extends Dexie {
   pendingSets!: Table<PendingSet, string>;
+  machineDrafts!: Table<MachineDraftRecord, string>;
+  machineOutbox!: Table<MachineOutboxRecord, string>;
+  machinePhotos!: Table<MachinePhotoRecord, string>;
 
   constructor() {
     super('GymCoachDB');
@@ -108,6 +168,12 @@ class GymCoachDB extends Dexie {
       // narrows by status or sessionId first, so no schema version bump.
       // Same for `claimedAt`, `refusals` and `keptUntil` (#496).
       pendingSets: 'localId, sessionId, status, createdAt',
+    });
+    this.version(2).stores({
+      pendingSets: 'localId, sessionId, status, createdAt',
+      machineDrafts: 'userId',
+      machineOutbox: 'key, userId, status, createdAt',
+      machinePhotos: 'key, userId',
     });
   }
 }

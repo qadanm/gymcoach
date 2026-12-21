@@ -146,15 +146,18 @@ export default async function HistoryPage(props: { searchParams: Promise<SearchP
             }),
           }),
       durationLabel: !isCardio && durationMin != null ? t('minutes', { count: durationMin }) : null,
-      cardioDistanceLabel: isCardio && cardioDistance > 0 ? formatDistance(cardioDistance, distanceUnit) : null,
+      cardioDistanceLabel:
+        isCardio && cardioDistance > 0 ? formatDistance(cardioDistance, distanceUnit) : null,
       cardioDurationLabel:
         isCardio && (cardioDurationSec > 0 || durationMin != null)
           ? formatDuration(cardioDurationSec || (durationMin ?? 0) * 60)
           : null,
       cardioHeartRateLabel: isCardio && cardioAvgHr != null ? `${cardioAvgHr} bpm` : null,
       // Logged through MCP log_session (issue #632): only that path sets an
-      // importKey, so a bad import is easy to spot and delete.
-      loggedByAgent: session.importKey != null,
+      // importKey, so a bad import is easy to spot and delete. Machine Day
+      // uses the same key for its own idempotency; those are logged by the
+      // lifter in the app, not by an agent.
+      loggedByAgent: session.importKey != null && !session.importKey.startsWith('machines:'),
     };
   });
 

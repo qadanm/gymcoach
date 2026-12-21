@@ -231,6 +231,10 @@ model Exercise {
   // in-session add/replace pickers (issue #404).
   isFavorite        Boolean                @default(false)
   createdAt         DateTime               @default(now())
+  // Machine Day identity (station + variant), independent of the display
+  // label stored in `name`. NULL for every exercise that is not one of the
+  // sixteen guided machine-day variants. Additive, nullable columns.
+  machineKey        String?
   programExercises  ProgramExercise[]
   sessionExercises  SessionExercise[]
   sets              Set[]
@@ -239,6 +243,7 @@ model Exercise {
   gymEquipmentLinks GymEquipmentExercise[]
 
   @@unique([userId, name])
+  @@unique([userId, machineKey])
 }
 
 enum EquipmentType {
@@ -425,7 +430,12 @@ model Session {
   // of a paper sheet, a notebook page), so an import it retries returns the
   // session already saved instead of creating a duplicate. Unique per user;
   // NULL on every session logged in the app or written before the column.
-  importKey  String?
+  // Machine Day also uses `machines:<uuid>` here for its guided workouts and
+  // walks, with a canonical SHA-256 fingerprint of the immutable payload so an
+  // identical replay returns the original session and changed content on the
+  // same key is refused with 409.
+  importKey         String?
+  importFingerprint String?
 
   @@unique([userId, importKey])
   @@index([userId, startedAt])
@@ -501,12 +511,25 @@ model GymEquipment {
   imageUrl      String?
   imageData     Bytes?
   imageMimeType String?
+  // Machine Day setup (additive, nullable): one GymEquipment row is one
+  // physical machine, keyed per gym by `machineKey` = station:variant:number.
+  // Existing equipment (not created by Machine Day) keeps NULL in these
+  // columns. `seatPosition`, `setupNotes` and `stepKg` are the setup notes and
+  // conservative manual increment; `weightOptions` keeps the real stack pins.
+  machineKey     String?
+  machineStation String?
+  machineVariant String?
+  machineNumber  String?
+  seatPosition   String?
+  setupNotes     String?
+  stepKg         Float?
   createdAt     DateTime               @default(now())
   updatedAt     DateTime               @updatedAt
   exerciseLinks GymEquipmentExercise[]
   performedSets Set[]
 
   @@unique([gymId, name])
+  @@unique([gymId, machineKey])
   @@index([gymId, equipmentType])
 }
 

@@ -83,6 +83,9 @@ export default async function HistorySessionPage(props: Params) {
       include: {
         workout: { select: { name: true } },
         program: { select: { name: true, kind: true } },
+        // Freestyle sessions keep their own exercise list order (Machine Day
+        // stores stations 1..8 there); the detail page follows it below.
+        exercises: { orderBy: { order: 'asc' }, select: { exerciseId: true } },
         sets: {
           orderBy: [{ exerciseId: 'asc' }, { block: 'asc' }, { setNumber: 'asc' }],
           include: {
@@ -123,16 +126,29 @@ export default async function HistorySessionPage(props: Params) {
   // Effort is stored as RIR; the column follows the user's scale (issue #390).
   const effortScale = user?.effortScale ?? 'RIR';
 
-  // Group sets by exercise (keeping the order of the first set per exercise).
-  // A later block of a deliberately repeated exercise (issue #429, 5/3/1 BBB)
-  // is its own group; block 0 and NULL share the bare exerciseId key, so a
-  // session without repeats groups exactly as before.
+  // Group sets by exercise. For freestyle sessions the SessionExercise list
+  // gives the user's (or Machine Day's) exercise order; other sessions keep
+  // the query order. A later block of a deliberately repeated exercise (issue
+  // #429, 5/3/1 BBB) is its own group; block 0 and NULL share the bare
+  // exerciseId key, so a session without repeats groups exactly as before.
   const exerciseOrder: string[] = [];
   const setsByExercise = new Map<
     string,
     { exercise: (typeof session.sets)[number]['exercise']; sets: typeof session.sets }
   >();
-  for (const s of session.sets) {
+  const sessionExerciseRank = new Map(
+    session.exercises.map((entry, index) => [entry.exerciseId, index]),
+  );
+  const setsForGrouping =
+    sessionExerciseRank.size === 0
+      ? session.sets
+      : [...session.sets].sort((a, b) => {
+          const rankA = sessionExerciseRank.get(a.exerciseId) ?? Number.MAX_SAFE_INTEGER;
+          const rankB = sessionExerciseRank.get(b.exerciseId) ?? Number.MAX_SAFE_INTEGER;
+          if (rankA !== rankB) return rankA - rankB;
+          return (a.block ?? 0) - (b.block ?? 0) || a.setNumber - b.setNumber;
+        });
+  for (const s of setsForGrouping) {
     const key = blockKey(s.exerciseId, s.block ? s.block : null);
     let entry = setsByExercise.get(key);
     if (!entry) {
@@ -591,9 +607,7 @@ export default async function HistorySessionPage(props: Params) {
                               <th className="py-1.5 font-medium">{effortScale}</th>
                               <th className="py-1.5 font-medium">{detail('type')}</th>
                               {showSetHr && (
-                                <th className="py-1.5 text-right font-medium">
-                                  {detail('setHr')}
-                                </th>
+                                <th className="py-1.5 text-right font-medium">{detail('setHr')}</th>
                               )}
                             </tr>
                           </thead>

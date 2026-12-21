@@ -4,7 +4,16 @@ import {
   bodyMeasurementInputSchema,
   bodyMeasurementListQuerySchema,
 } from '@/lib/schemas/measurement';
-import { handleApiError, parseJsonBody, requireApiUserId } from '@/lib/api';
+import { ApiError, handleApiError, parseJsonBody, requireApiUserId } from '@/lib/api';
+
+// A tab rendered for another account sends x-account as a mismatch guard. The
+// session cookie still decides ownership; this only refuses a stale tab.
+function assertSameAccount(req: Request, userId: string): void {
+  const account = req.headers.get('x-account');
+  if (account !== null && account !== userId) {
+    throw new ApiError(403, 'Account changed. Sign in again.');
+  }
+}
 
 // GET /api/measurements?site=WAIST : the user's measurement history, newest
 // first. The optional site filter narrows to one site; an invalid site value
@@ -34,6 +43,7 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   try {
     const userId = await requireApiUserId();
+    assertSameAccount(req, userId);
     const data = await parseJsonBody(req, bodyMeasurementInputSchema);
 
     const entry = await db.bodyMeasurement.create({
